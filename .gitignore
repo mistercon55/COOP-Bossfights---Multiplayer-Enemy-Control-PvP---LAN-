@@ -1,0 +1,24 @@
+# Runtime & IPC
+ipc/request.json
+ipc/response.json
+ipc/screen.jpg
+ipc/debug.log
+*.log
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build / local dumps
+sdk_dump/
+*.usmap
+*.zip
+UE4SS_ObjectDump.txt
+python_runtime/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
