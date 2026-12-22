@@ -24,7 +24,7 @@
 > The **Standalone** zip already bundles **RE-UE4SS v4.0.0** and **CPython 3.11** — you do **NOT** need to install Python or UE4SS manually.
 
 ### Player 1 (Host — owns the game)
-1. Download **`LANBossfight33_v1.0.1_Standalone.zip`** from **Releases**.
+1. Download **`LANBossfight33_v1.0.1_ALL-IN-ONE_Standalone.zip`** from **Releases**.
 2. In Steam: right-click *Clair Obscur: Expedition 33* → **Manage** → **Browse local files** (folder containing `Expedition33_Steam.exe`).
 3. Extract **ALL** contents of the zip directly into that folder (replace files if prompted).
    - *Already have your own RE-UE4SS installed?* Only copy `Start_Server.bat`, `Sandfall/Binaries/Win64/ue4ss/Mods/LANBossfight33/`, and `Sandfall/Content/Paks/~Mods/~LANBossfight33_OrphelinFix_P.*`.
@@ -44,7 +44,7 @@
 > В **Standalone**-архиве уже есть **RE-UE4SS v4.0.0** и **CPython 3.11** — Python и UE4SS ставить **НЕ нужно**.
 
 1. **Игрок 1 (хост):**
-   - Скачай **`LANBossfight33_v1.0.1_Standalone.zip`**.
+   - Скачай **`LANBossfight33_v1.0.1_ALL-IN-ONE_Standalone.zip`**.
    - Steam → правый клик по игре → **Управление** → **Просмотреть локальные файлы**.
    - Распакуй **ВСЁ** из архива прямо в эту папку (рядом с `Expedition33_Steam.exe`).
    - *(Если уже стоит свой RE-UE4SS — скопируй `Start_Server.bat`, `Sandfall/Binaries/Win64/ue4ss/Mods/LANBossfight33/` и `Sandfall/Content/Paks/~Mods/~LANBossfight33_OrphelinFix_P.*`.)*
@@ -78,9 +78,9 @@
 ## Release Packages
 | File | Description |
 |------|-------------|
-| `LANBossfight33_v1.0.1_Standalone.zip` | **Recommended** — Mod + Orphelin IoStore fix + Host server + **RE-UE4SS v4.0.0** + **CPython 3.11** (zero installs!) |
-| `LANBossfight33_v1.0.1.zip` | **Light** — Mod + Orphelin IoStore fix + Host server only (requires RE-UE4SS for UE 5.4 and Python 3.10+) |
+| `LANBossfight33_v1.0.1_ALL-IN-ONE_Standalone.zip` | **Recommended** — Mod + Orphelin IoStore fix + Host server + **RE-UE4SS v4.0.0** + **CPython 3.11** (zero installs!) |
 | `LANBossfight33_v1.0.1_Client.zip` | **Optional** — Standalone console client for Player 2 with bundled **CPython 3.11** (TCP `9033`) |
+| `LANBossfight33_v1.0.1_Light.zip` | **Light** — Mod + Orphelin IoStore fix + Host server only (requires RE-UE4SS for UE 5.4 and Python 3.10+) |
 
 ## What's New in v1.0.1
 - **Full `Orphelin` support (Chromatic / Hammer / Nail / Spoon / Big / RenoirDraft):** Orphelin calls `Skill_Combo*` directly from `PerformActionByAI` instead of going through `ExecuteEventFromHandle`. A tiny **82 KB** IoStore patch (`~LANBossfight33_OrphelinFix_P.*` in `Sandfall/Content/Paks/~Mods/`, zero `.dll`s) silences that bypass so all 6 skills + target selection now work seamlessly in the browser (and auto-picks a random skill when toggled OFF via `F10`).
