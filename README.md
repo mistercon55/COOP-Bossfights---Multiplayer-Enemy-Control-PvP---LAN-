@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="Game" src="https://img.shields.io/badge/Game-Expedition%2033%20(UE%205.4)-e6c07b?style=flat-square" />
-  <img alt="Version" src="https://img.shields.io/badge/Release-v1.0.0-6ec1e4?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Release-v1.0.1-6ec1e4?style=flat-square" />
   <img alt="Languages" src="https://img.shields.io/badge/UI-Auto%20EN%20%2F%20RU-8cd9a0?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-9aa3b2?style=flat-square" />
 </p>
@@ -24,10 +24,10 @@
 > The **Standalone** zip already bundles **RE-UE4SS v4.0.0** and **CPython 3.11** — you do **NOT** need to install Python or UE4SS manually.
 
 ### Player 1 (Host — owns the game)
-1. Download **`LANBossfight33_v1.0.0_Standalone.zip`** from **Releases**.
+1. Download **`LANBossfight33_v1.0.1_Standalone.zip`** from **Releases**.
 2. In Steam: right-click *Clair Obscur: Expedition 33* → **Manage** → **Browse local files** (folder containing `Expedition33_Steam.exe`).
 3. Extract **ALL** contents of the zip directly into that folder (replace files if prompted).
-   - *Already have your own RE-UE4SS installed?* Only copy `Start_Server.bat` and `Sandfall/Binaries/Win64/ue4ss/Mods/LANBossfight33/`.
+   - *Already have your own RE-UE4SS installed?* Only copy `Start_Server.bat`, `Sandfall/Binaries/Win64/ue4ss/Mods/LANBossfight33/`, and `Sandfall/Content/Paks/~Mods/~LANBossfight33_OrphelinFix_P.*`.
 4. Double-click **`Start_Server.bat`** and keep the window open. If Windows Firewall asks, allow access on **Private networks**.
 5. **Playing over the Internet?** Install a free virtual LAN tool (**Radmin VPN**, **ZeroTier**, or **Hamachi**) on both PCs and join the same network.
 6. Launch the game and enter any battle!
@@ -44,9 +44,10 @@
 > В **Standalone**-архиве уже есть **RE-UE4SS v4.0.0** и **CPython 3.11** — Python и UE4SS ставить **НЕ нужно**.
 
 1. **Игрок 1 (хост):**
-   - Скачай **`LANBossfight33_v1.0.0_Standalone.zip`**.
+   - Скачай **`LANBossfight33_v1.0.1_Standalone.zip`**.
    - Steam → правый клик по игре → **Управление** → **Просмотреть локальные файлы**.
    - Распакуй **ВСЁ** из архива прямо в эту папку (рядом с `Expedition33_Steam.exe`).
+   - *(Если уже стоит свой RE-UE4SS — скопируй `Start_Server.bat`, `Sandfall/Binaries/Win64/ue4ss/Mods/LANBossfight33/` и `Sandfall/Content/Paks/~Mods/~LANBossfight33_OrphelinFix_P.*`.)*
    - Запусти **`Start_Server.bat`** и разреши доступ в брандмауэре Windows для **частных сетей**.
    - Для игры через интернет оба подключитесь к одной сети в бесплатном **Radmin VPN** (IP обычно начинается на `26.`).
    - Запускай игру и начинай любой бой!
@@ -77,9 +78,14 @@
 ## Release Packages
 | File | Description |
 |------|-------------|
-| `LANBossfight33_v1.0.0_Standalone.zip` | **Recommended** — Mod + Host server + **RE-UE4SS v4.0.0** + **CPython 3.11** (zero installs!) |
-| `LANBossfight33_v1.0.0.zip` | **Light** — Mod + Host server only (requires RE-UE4SS for UE 5.4 and Python 3.10+) |
-| `LANBossfight33_v1.0.0_Client.zip` | **Optional** — Standalone console client for Player 2 with bundled **CPython 3.11** (TCP `9033`) |
+| `LANBossfight33_v1.0.1_Standalone.zip` | **Recommended** — Mod + Orphelin IoStore fix + Host server + **RE-UE4SS v4.0.0** + **CPython 3.11** (zero installs!) |
+| `LANBossfight33_v1.0.1.zip` | **Light** — Mod + Orphelin IoStore fix + Host server only (requires RE-UE4SS for UE 5.4 and Python 3.10+) |
+| `LANBossfight33_v1.0.1_Client.zip` | **Optional** — Standalone console client for Player 2 with bundled **CPython 3.11** (TCP `9033`) |
+
+## What's New in v1.0.1
+- **Full `Orphelin` support (Chromatic / Hammer / Nail / Spoon / Big / RenoirDraft):** Orphelin calls `Skill_Combo*` directly from `PerformActionByAI` instead of going through `ExecuteEventFromHandle`. A tiny **82 KB** IoStore patch (`~LANBossfight33_OrphelinFix_P.*` in `Sandfall/Content/Paks/~Mods/`, zero `.dll`s) silences that bypass so all 6 skills + target selection now work seamlessly in the browser (and auto-picks a random skill when toggled OFF via `F10`).
+- **Auto IPC cleanup:** `request.json`, `response.json`, and `screen.jpg` are cleared on mod start, battle end, map teardown, `F10_OFF`, and unload.
+- **Stability & logging fixes:** Guarded `os.date` with `pcall` inside `log()`, fixed duplicate `"All N battle hooks active"` log line, and added concise `[TURN]` log lines with enemy class/state.
 
 ## How It Works (Dummy-Trap Architecture)
 RE-UE4SS Blueprint function hooks (`RegisterHook("/Game/...", ...)`) run **POST** in UE 5.4, which is too late to cancel an already-started attack. Instead:
@@ -103,8 +109,10 @@ RE-UE4SS Blueprint function hooks (`RegisterHook("/Game/...", ...)`) run **POST*
 ```text
 mod/LANBossfight33/
   enabled.txt
-  Scripts/main.lua          # Portable UE4SS Lua mod (auto-detects MOD_DIR/ipc)
+  Scripts/main.lua          # Portable UE4SS Lua mod (auto-detects MOD_DIR/ipc & Orphelin pak)
   ipc/.gitkeep
+paks/~Mods/
+  ~LANBossfight33_OrphelinFix_P.{pak,ucas,utoc}  # 82 KB IoStore fix for Orphelin PerformActionByAI bypass
 server/
   host_server.py            # TCP 9033 + HTTP 8033 Web UI + PrintWindow capture (EN/RU)
   client.py                 # Optional console client (non-blocking msvcrt input, EN/RU)

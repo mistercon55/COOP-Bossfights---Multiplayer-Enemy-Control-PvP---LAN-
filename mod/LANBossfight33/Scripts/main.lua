@@ -34,6 +34,7 @@ local MOD_DIR = resolve_mod_dir()
 local IPC_DIR = MOD_DIR .. "ipc\\"
 local REQUEST_PATH = IPC_DIR .. "request.json"
 local RESPONSE_PATH = IPC_DIR .. "response.json"
+local SCREEN_PATH = IPC_DIR .. "screen.jpg"
 local LOG_PATH = IPC_DIR .. "debug.log"
 
 local MOD_ENABLED = true
@@ -61,11 +62,26 @@ local GLOBAL_DUMMY_INSTANCE = nil
 
 local CACHED_BM = nil
 local HOOKED_PATHS = {}
+local TURN_HANDLED = {}
 local GAME_IS_PAUSED_BY_MOD = false
 local LAST_BATTLE_ID = 0
 
+local function detect_orphelin_pak()
+    local p = MOD_DIR .. "..\\..\\..\\..\\..\\Content\\Paks\\~Mods\\~LANBossfight33_OrphelinFix_P.utoc"
+    local f = io.open(p, "rb")
+    if f then
+        f:close()
+        return true
+    end
+    return false
+end
+
+local ORPHELIN_FIX_ACTIVE = detect_orphelin_pak()
+
 local function log(msg)
-    local line = os.date("[%H:%M:%S] ") .. tostring(msg)
+    local ok_t, ts = pcall(os.date, "[%H:%M:%S] ")
+    if not ok_t or not ts then ts = "[??:??:??] " end
+    local line = ts .. tostring(msg)
     print("[LANBossfight33] " .. line .. "\n")
     local f = io.open(LOG_PATH, "a")
     if f then
@@ -166,6 +182,12 @@ end
 
 local function delete_file(path)
     pcall(function() os.remove(path) end)
+end
+
+local function cleanup_ipc()
+    delete_file(REQUEST_PATH)
+    delete_file(RESPONSE_PATH)
+    delete_file(SCREEN_PATH)
 end
 
 local function parse_response(raw)
@@ -485,8 +507,13 @@ local function trap_enemy(enemy, bm, reason)
         entries = entries,
         dummy = dummy,
     }
-    log(string.format("TRAPPED [%s] '%s' [spot=%d] skills=%d pinned=%d/%d dummy_set=%d/%d",
-        reason, info.name, info.spot_index, #entries, pinned_count, #entries, verified, total))
+    local names_dbg = {}
+    for _, e in ipairs(entries) do
+        table.insert(names_dbg, tostring(e.name))
+    end
+    log(string.format("TRAPPED [%s] '%s' [spot=%d] skills=%d pinned=%d/%d dummy_set=%d/%d names=[%s]",
+        reason, info.name, info.spot_index, #entries, pinned_count, #entries, verified, total,
+        table.concat(names_dbg, ", ")))
     return true
 end
 
@@ -941,7 +968,7 @@ local function execute_chosen_skill(req, target_entry, target_spot, reason)
         sk_to_run = find_entry_by_guid(req.skills, req.ai_guid)
     end
     if not sk_to_run and #req.skills > 0 then
-        sk_to_run = req.skills[1]
+        sk_to_run = req.skills[math.random(#req.skills)]
     end
     if not sk_to_run or not is_valid_uobj(sk_to_run.orig_inst) then
         log("ERROR: no valid skill instance to execute (" .. tostring(reason) .. ")")
@@ -1013,9 +1040,20 @@ local function ensure_battle_tracked(bm, tag)
         HANDLING_CHOICE = false
         WAITING_QUEUE = {}
         TRAPPED_COMPS = {}
+        TURN_HANDLED = {}
         release_gi_pins()
         log("New battle tracked via " .. tag .. " (bm=" .. tostring(bm_addr) .. ")")
     end
+end
+
+local function is_orphelin_enemy(ch)
+    if not is_valid_uobj(ch) then return false end
+    local cls_name = ""
+    pcall(function()
+        local c = ch:GetClass()
+        if is_valid_uobj(c) then cls_name = fstr_to_lua(c:GetFName()) end
+    end)
+    return cls_name:find("^BP_EnemyBattle_Orphelin") ~= nil
 end
 
 local HOOK_DEFS = {
@@ -1064,6 +1102,20 @@ local HOOK_DEFS = {
                     ensure_battle_tracked(bm, "OnTurnStart")
                 end
                 trap_enemy(enemy, bm, "OnTurnStart")
+                local info = get_char_info(enemy, bm)
+                local comp = nil
+                pcall(function() comp = enemy.BP_EventRoutingSystemComponent_AISkills end)
+                local c_addr = obj_addr(comp)
+                if c_addr ~= 0 then TURN_HANDLED[c_addr] = false end
+                local trapped = (c_addr ~= 0 and TRAPPED_COMPS[c_addr] ~= nil)
+                local cls_name = "?"
+                pcall(function()
+                    local c = enemy:GetClass()
+                    if is_valid_uobj(c) then cls_name = fstr_to_lua(c:GetFName()) end
+                end)
+                log(string.format("[TURN] '%s' [spot=%d] turn=%d HP %.0f/%.0f dead=%s stun=%s trapped=%s class=%s",
+                    info.name, info.spot_index, info.turn_count, info.hp, info.max_hp,
+                    tostring(info.is_dead), tostring(info.is_stun), tostring(trapped), cls_name))
             end)
         end,
     },
@@ -1100,6 +1152,8 @@ local HOOK_DEFS = {
                     return
                 end
 
+                TURN_HANDLED[comp_addr] = true
+
                 if not MOD_ENABLED then
                     -- Mod toggled off: just run the AI's skill directly!
                     local orig = find_entry_by_guid(rec.entries, ai_guid)
@@ -1118,6 +1172,47 @@ local HOOK_DEFS = {
 
                 show_pause_request(rec, ai_guid, ai_name, bm)
             end)
+        end,
+    },
+    -- Companion hook for enemies whose PerformActionByAI was silenced by ~LANBossfight33_OrphelinFix_P
+    -- (Orphelin calls Skill_Combo* directly instead of ExecuteEventFromHandle).
+    {
+        path = "/Game/jRPGTemplate/Blueprints/Basics/BP_jRPG_Character_Battle_Base.BP_jRPG_Character_Battle_Base_C:PerformActionByAI_Internal",
+        cb = function(ctx)
+            local ok_e, err_e = pcall(function()
+                if not ORPHELIN_FIX_ACTIVE then return end
+                local ch = ctx:get()
+                if not is_enemy_char(ch) or not is_orphelin_enemy(ch) then return end
+                local comp = nil
+                pcall(function() comp = ch.BP_EventRoutingSystemComponent_AISkills end)
+                local c_addr = obj_addr(comp)
+                if c_addr == 0 or TURN_HANDLED[c_addr] == true then return end
+                local rec = TRAPPED_COMPS[c_addr]
+                if not rec or #rec.entries == 0 then return end
+                TURN_HANDLED[c_addr] = true
+
+                if not MOD_ENABLED then
+                    local pick = rec.entries[math.random(#rec.entries)]
+                    if pick and is_valid_uobj(pick.orig_inst) then
+                        log(string.format("[ORPHELIN F10_OFF] '%s' -> executing '%s'", rec.enemy_name, pick.name))
+                        pcall(function() pick.orig_inst:ExecuteSkill() end)
+                    end
+                    return
+                end
+
+                if ACTIVE_REQ ~= nil or HANDLING_CHOICE then
+                    table.insert(WAITING_QUEUE, { rec = rec, ai_guid = nil, ai_name = "random" })
+                    log(string.format("[QUEUED] '%s' [spot=%d] (Orphelin, waiting=%d)",
+                        rec.enemy_name, rec.spot or -1, #WAITING_QUEUE))
+                    return
+                end
+
+                local bm = get_active_battle_manager()
+                show_pause_request(rec, nil, "random", bm)
+            end)
+            if not ok_e then
+                log("ERROR in PerformActionByAI_Internal hook: " .. tostring(err_e))
+            end
         end,
     },
 }
@@ -1166,8 +1261,7 @@ RegisterKeyBind(Key.F10, function()
                 local req = ACTIVE_REQ
                 ACTIVE_REQ = nil
                 HANDLING_CHOICE = false
-                delete_file(REQUEST_PATH)
-                delete_file(RESPONSE_PATH)
+                cleanup_ipc()
                 set_game_paused(false)
                 execute_chosen_skill(req, nil, -1, "F10_OFF")
             end
@@ -1207,19 +1301,25 @@ RegisterKeyBind(Key.F12, function()
     end)
 end)
 
-log("=== LANBossfight33 v9 initializing (Dummy-Trap cinematic standoff, F12=hard pause) ===")
-delete_file(REQUEST_PATH)
-delete_file(RESPONSE_PATH)
+pcall(function() math.randomseed(os.time()) end)
+log("=== LANBossfight33 v9 initializing (Dummy-Trap cinematic standoff, F12=hard pause, orphelin_pak=" .. tostring(ORPHELIN_FIX_ACTIVE) .. ") ===")
+cleanup_ipc()
+if type(RegisterUnloadHook) == "function" then
+    pcall(RegisterUnloadHook, cleanup_ipc)
+end
 
 local all_hooked = false
+local hook_check_done_logged = false
 local tick_count = 0
 
 LoopAsync(100, function()
     tick_count = tick_count + 1
     if not all_hooked and (tick_count == 1 or tick_count % 15 == 0) then
         ExecuteInGameThread(function()
+            if all_hooked then return end
             all_hooked = register_missing_hooks()
-            if all_hooked then
+            if all_hooked and not hook_check_done_logged then
+                hook_check_done_logged = true
                 log("All " .. tostring(#HOOK_DEFS) .. " battle hooks active (0 duplicates).")
             end
         end)
@@ -1236,6 +1336,7 @@ LoopAsync(100, function()
                     WAITING_QUEUE = {}
                     release_gi_pins()
                     LAST_BATTLE_ID = 0
+                    cleanup_ipc()
                     if GAME_IS_PAUSED_BY_MOD then set_game_paused(false) end
                 end
                 return
@@ -1250,8 +1351,7 @@ LoopAsync(100, function()
                     ACTIVE_REQ = nil
                     WAITING_QUEUE = {}
                     LAST_BATTLE_ID = 0
-                    delete_file(REQUEST_PATH)
-                    delete_file(RESPONSE_PATH)
+                    cleanup_ipc()
                     if GAME_IS_PAUSED_BY_MOD then set_game_paused(false) end
                 end
             end
